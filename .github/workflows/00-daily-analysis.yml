@@ -17,6 +17,10 @@ on:
           - full          # 完整分析（股票+大盘）
           - market-only   # 仅大盘复盘
           - stocks-only   # 仅股票分析
+      stock_code:
+        description: '可选：单次查询的 A 股六位代码（只分析该股，不推送）'
+        required: false
+        type: string
       force_run:
         description: '强制运行（跳过交易日检查）'
         required: false
@@ -455,6 +459,7 @@ jobs:
           # 自选股配置
           # ==========================================
           # 避免直接写入 STOCK_LIST，保留同名 Environment variables 的 runner 环境值。
+          MANUAL_STOCK_CODE: ${{ inputs.stock_code || '' }}
           STOCK_LIST_CONFIG: ${{ vars.STOCK_LIST || secrets.STOCK_LIST }}
           MARKET_REVIEW_REGION: ${{ vars.MARKET_REVIEW_REGION || secrets.MARKET_REVIEW_REGION || 'cn' }}
           MARKET_REVIEW_COLOR_SCHEME: ${{ vars.MARKET_REVIEW_COLOR_SCHEME || secrets.MARKET_REVIEW_COLOR_SCHEME || 'green_up' }}
@@ -594,8 +599,15 @@ jobs:
             echo "⚡ 已启用强制运行模式（跳过交易日检查）"
           fi
 
-          # 执行分析
-          if [ "$MODE" = "market-only" ]; then
+          # 输入代码时只运行该股票；空输入保持原行为。
+          if [ -n "${MANUAL_STOCK_CODE:-}" ]; then
+            if [[ ! "$MANUAL_STOCK_CODE" =~ ^[0-9]{6}$ ]]; then
+              echo "::error::股票代码必须为六位数字"
+              exit 1
+            fi
+            unset FEISHU_WEBHOOK_URL FEISHU_WEBHOOK_SECRET FEISHU_APP_ID FEISHU_APP_SECRET FEISHU_CHAT_ID
+            python main.py --stocks "$MANUAL_STOCK_CODE" --no-market-review --no-notify $FORCE_RUN_ARG
+          elif [ "$MODE" = "market-only" ]; then
             python main.py --market-review $FORCE_RUN_ARG
           elif [ "$MODE" = "stocks-only" ]; then
             python main.py --no-market-review $FORCE_RUN_ARG
